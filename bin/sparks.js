@@ -615,6 +615,197 @@ class LoadingEngine extends SparksEngine {
   }
 }
 
+// 🎉 Celebrate — auto celebration sequence (fireworks + banner text)
+class CelebrateEngine extends SparksEngine {
+  constructor(opts = {}) {
+    super(opts);
+    this.text = opts.text || opts.label || 'SUCCESS!';
+    this.phase = 'fireworks'; // fireworks → banner → done
+    this.phaseStart = Date.now();
+    this.fireworksDuration = opts.fireworksDuration || 4000;
+    this.bannerDuration = opts.bannerDuration || 3000;
+    this.fireworksEngine = new FireworksEngine({ ...opts, duration: this.fireworksDuration });
+    this._done = false;
+  }
+  update() {
+    const elapsed = Date.now() - this.phaseStart;
+    if (this.phase === 'fireworks') {
+      this.fireworksEngine.cols = this.cols;
+      this.fireworksEngine.rows = this.rows;
+      this.fireworksEngine.update();
+      if (elapsed > this.fireworksDuration) {
+        this.phase = 'banner';
+        this.phaseStart = Date.now();
+      }
+    } else if (this.phase === 'banner') {
+      if (elapsed > this.bannerDuration) {
+        this.phase = 'done';
+        this._done = true;
+      }
+    }
+  }
+  render() {
+    if (this.phase === 'fireworks') {
+      this.fireworksEngine.cols = this.cols;
+      this.fireworksEngine.rows = this.rows;
+      this.fireworksEngine.render();
+    } else if (this.phase === 'banner') {
+      const buf = [];
+      buf.push(cursor.moveTo(1, 1) + cursor.clearScreen);
+      const lines = this._bannerLines();
+      const startY = Math.max(1, Math.floor((this.rows - lines.length) / 2));
+      for (let i = 0; i < lines.length; i++) {
+        const startX = Math.max(1, Math.floor((this.cols - lines[i].replace(/\x1b\[[0-9;]*m/g, '').length) / 2));
+        buf.push(cursor.moveTo(startX, startY + i) + lines[i] + cursor.reset);
+      }
+      process.stdout.write(buf.join(''));
+    }
+  }
+  _bannerLines() {
+    const text = this.text;
+    const w = text.length + 4;
+    const top = '╔' + '═'.repeat(w) + '╗';
+    const mid = '║  ' + text + '  ║';
+    const bot = '╚' + '═'.repeat(w) + '╝';
+    // Rainbow-ish colors
+    const c1 = rgb(255, 215, 0);   // gold
+    const c2 = rgb(255, 100, 100); // red
+    const c3 = rgb(100, 255, 150); // green
+    return [
+      c1 + top,
+      c2 + mid,
+      c1 + bot,
+      '',
+      c3 + '🎉🎊 Congratulations! 🎊🎉',
+    ];
+  }
+}
+
+// 🖥️ Screensaver — cycles through all effects endlessly
+class ScreensaverEngine extends SparksEngine {
+  constructor(opts = {}) {
+    super(opts);
+    this.effectNames = opts.effects || Object.keys(EFFECTS).filter(n => n !== 'screensaver' && n !== 'celebrate');
+    this.currentIdx = Math.floor(Math.random() * this.effectNames.length);
+    this.effectDuration = opts.effectDuration || 15000;
+    this._switchEffect();
+  }
+  _switchEffect() {
+    const name = this.effectNames[this.currentIdx % this.effectNames.length];
+    const EngineClass = EFFECTS[name] ? EFFECTS[name].Engine : FireworksEngine;
+    this.currentName = name;
+    this.inner = new EngineClass({ fps: this.fps });
+    this.inner.cols = this.cols;
+    this.inner.rows = this.rows;
+    this.phaseStart = Date.now();
+  }
+  update() {
+    if (Date.now() - this.phaseStart > this.effectDuration) {
+      this.currentIdx = (this.currentIdx + 1) % this.effectNames.length;
+      this._switchEffect();
+    }
+    this.inner.cols = this.cols;
+    this.inner.rows = this.rows;
+    this.inner.update();
+  }
+  render() {
+    this.inner.cols = this.cols;
+    this.inner.rows = this.rows;
+    // Draw effect name label in top-right corner
+    const label = ` ✦ ${this.currentName.toUpperCase()} ✦ `;
+    this.inner.render();
+    const lx = Math.max(1, this.cols - label.length - 1);
+    process.stdout.write(cursor.moveTo(lx, 1) + rgb(100, 100, 100) + label + cursor.reset);
+  }
+}
+
+// 💬 Message — custom animated text with particle effects
+class MessageEngine extends SparksEngine {
+  constructor(opts = {}) {
+    super(opts);
+    this.text = opts.text || opts.label || 'Hello!';
+    this.phase = 'assemble'; // assemble → display → sparkle → hold
+    this.phaseStart = Date.now();
+    this.particles = [];
+    this.revealedChars = 0;
+    this.totalChars = this.text.length;
+    this.style = opts.style || 'neon'; // neon, glitch, glow
+  }
+  update() {
+    const elapsed = Date.now() - this.phaseStart;
+    if (this.phase === 'assemble') {
+      this.revealedChars = Math.min(this.totalChars, Math.floor(elapsed / 60));
+      if (this.revealedChars >= this.totalChars) {
+        this.phase = 'display';
+        this.phaseStart = Date.now();
+      }
+      // Spawn sparkle particles around revealed text
+      if (Math.random() < 0.3 && this.revealedChars > 0) {
+        const charIdx = Math.floor(Math.random() * this.revealedChars);
+        const px = Math.floor((this.cols - this.totalChars) / 2) + charIdx + 1;
+        const py = Math.floor(this.rows / 2);
+        const p = new Particle(px, py);
+        p.vx = (Math.random() - 0.5) * 0.8;
+        p.vy = (Math.random() - 0.5) * 0.8 - 0.3;
+        p.decay = 0.03 + Math.random() * 0.02;
+        p.char = ['✦', '·', '*', '✧'][Math.floor(Math.random() * 4)];
+        const [r, g, b] = hsl2rgb(Math.random() * 360, 80, 60);
+        p.color = rgb(r, g, b);
+        this.particles.push(p);
+      }
+    } else if (this.phase === 'display') {
+      // Ongoing sparkle particles
+      if (Math.random() < 0.4) {
+        const charIdx = Math.floor(Math.random() * this.totalChars);
+        const px = Math.floor((this.cols - this.totalChars) / 2) + charIdx + 1;
+        const py = Math.floor(this.rows / 2);
+        const p = new Particle(px, py);
+        p.vx = (Math.random() - 0.5) * 0.5;
+        p.vy = -(Math.random() * 0.5 + 0.1);
+        p.decay = 0.02;
+        p.char = ['✦', '·', '*'][Math.floor(Math.random() * 3)];
+        const [r, g, b] = hsl2rgb((charIdx / this.totalChars) * 360, 80, 65);
+        p.color = rgb(r, g, b);
+        this.particles.push(p);
+      }
+    }
+    for (const p of this.particles) p.update();
+    this.particles = this.particles.filter(p => !p.dead);
+  }
+  render() {
+    const buf = [];
+    buf.push(cursor.moveTo(1, 1) + cursor.clearScreen);
+    const cy = Math.floor(this.rows / 2);
+    const startX = Math.max(1, Math.floor((this.cols - this.totalChars) / 2));
+
+    // Draw text
+    const revealed = this.text.slice(0, this.revealedChars);
+    for (let i = 0; i < revealed.length; i++) {
+      const hue = this.style === 'neon' ? 200 + (i / this.totalChars) * 60
+        : this.style === 'glitch' ? (Math.random() < 0.1 ? 0 : 120 + (i / this.totalChars) * 120)
+        : 40 + (i / this.totalChars) * 30; // glow
+      const [r, g, b] = hsl2rgb(hue, 90, 65);
+      buf.push(cursor.moveTo(startX + i, cy) + rgb(r, g, b) + revealed[i] + cursor.reset);
+    }
+
+    // Blinking cursor during assembly
+    if (this.phase === 'assemble' && Math.floor(Date.now() / 400) % 2 === 0) {
+      buf.push(cursor.moveTo(startX + this.revealedChars, cy) + rgb(200, 200, 255) + '▌' + cursor.reset);
+    }
+
+    // Draw particles
+    for (const p of this.particles) {
+      const px = Math.round(p.x);
+      const py = Math.round(p.y);
+      if (px >= 1 && px <= this.cols && py >= 1 && py <= this.rows) {
+        buf.push(cursor.moveTo(px, py) + p.color + p.char + cursor.reset);
+      }
+    }
+
+    process.stdout.write(buf.join(''));
+  }
+}
+
 // ─── Registry ────────────────────────────────────────────────────
 const EFFECTS = {
   fireworks: { label: '🎆 Fireworks', Engine: FireworksEngine },
@@ -625,6 +816,9 @@ const EFFECTS = {
   fire: { label: '🔥 Fire', Engine: FireEngine },
   typewriter: { label: '⌨️ Typewriter', Engine: TypewriterEngine },
   loading: { label: '⏳ Loading', Engine: LoadingEngine },
+  celebrate: { label: '🎉 Celebrate', Engine: CelebrateEngine },
+  screensaver: { label: '🖥️ Screensaver', Engine: ScreensaverEngine },
+  message: { label: '💬 Message', Engine: MessageEngine },
 };
 
 // ─── CLI ─────────────────────────────────────────────────────────
@@ -635,34 +829,45 @@ sparks — terminal particle effects engine 🎆
 
 USAGE
   sparks <effect> [options]
+  sparks --celebrate [--text "MSG"]       Celebration sequence
+  sparks --screensaver                    Cycle all effects as screensaver
+  sparks --message "Hello World"          Custom text animation
   npx sparks <effect> [options]
 
 EFFECTS
 ${effectsList}
 
 OPTIONS
-  -d, --duration <ms>   Run for a specific duration (default: infinite)
-  -f, --fps <number>    Target frame rate (default: 30)
-  -t, --text <string>   Custom text for typewriter effect
-  -i, --intensity <0-1> Intensity for rain/snow/fire (default: 0.6)
-  -w, --wind <-1 to 1>  Wind direction for rain/snow (default: 0.2)
-  -s, --speed <number>  Speed multiplier (default: 1)
-  -l, --label <string>  Label for loading animation
-  --style <name>        Style preset (dots, minimal, etc.)
-  --list                List all available effects
-  --help                Show this help message
+  -d, --duration <ms>     Run for a specific duration (default: infinite)
+  -f, --fps <number>      Target frame rate (default: 30)
+  -t, --text <string>     Custom text for typewriter/message effect
+  -i, --intensity <0-1>   Intensity for rain/snow/fire (default: 0.6)
+  -w, --wind <-1 to 1>    Wind direction for rain/snow (default: 0.2)
+  -s, --speed <number>    Speed multiplier (default: 1)
+  -l, --label <string>    Label for loading/celebrate animation
+  --style <name>          Style preset (neon, glitch, glow)
+  --celebrate             Launch celebration sequence (fireworks + banner)
+  --screensaver           Screensaver mode: cycle through all effects
+  -m, --message <text>    Custom animated text with sparkle effects
+  --effect-duration <ms>  Duration per effect in screensaver mode (default: 15000)
+  --list                  List all available effects
+  --help                  Show this help message
 
 EXAMPLES
-  sparks fireworks                    Launch fireworks display
-  sparks rain --intensity 0.8         Heavy rain
-  sparks snow --wind -0.5             Snow blowing left
-  sparks matrix --speed 2             Fast matrix rain
-  sparks typewriter --text "Hello!"   Custom typewriter text
-  sparks fire --duration 10000        Fire for 10 seconds
+  sparks fireworks                        Launch fireworks display
+  sparks rain --intensity 0.8             Heavy rain
+  sparks snow --wind -0.5                 Snow blowing left
+  sparks matrix --speed 2                 Fast matrix rain
+  sparks typewriter --text "Hello!"       Custom typewriter text
+  sparks fire --duration 10000            Fire for 10 seconds
+  sparks --celebrate --text "v2.0!"       Celebrate with custom text
+  sparks --screensaver                    Start screensaver mode
+  sparks --message "Deployed!"            Animated message with sparkles
+  sparks --message "GLITCH" --style glitch  Glitch-style message
 
 EMBED IN YOUR SCRIPTS
   const { createEffect } = require('sparks');
-  const engine = createEffect('fireworks', { duration: 5000 });
+  const engine = createEffect('celebrate', { text: 'Ship it!' });
   engine.start();
 
   engine.on('stop', () => {
@@ -693,6 +898,10 @@ function parseArgs(args) {
       case '-s': case '--speed': opts.speed = parseFloat(args[++i]); break;
       case '-l': case '--label': opts.label = args[++i]; break;
       case '--style': opts.style = args[++i]; break;
+      case '--celebrate': opts._celebrate = true; break;
+      case '--screensaver': opts._screensaver = true; break;
+      case '-m': case '--message': opts._message = true; if (args[i + 1] && !args[i + 1].startsWith('-')) { opts.text = args[++i]; } break;
+      case '--effect-duration': opts.effectDuration = parseInt(args[++i], 10); break;
       case '--list': opts._list = true; break;
       case '--help': case '-h': opts._help = true; break;
       default:
@@ -721,6 +930,12 @@ module.exports = { createEffect, EFFECTS, SparksEngine, Particle };
 // ─── Main ────────────────────────────────────────────────────────
 if (require.main === module) {
   const opts = parseArgs(process.argv.slice(2));
+
+  // Handle shortcut flags
+  if (opts._celebrate) opts._effect = 'celebrate';
+  if (opts._screensaver) opts._effect = 'screensaver';
+  if (opts._message) opts._effect = 'message';
+
   if (opts._help || (opts._effect === null && !opts._list)) {
     printHelp();
     process.exit(0);
@@ -743,6 +958,9 @@ if (require.main === module) {
   delete engineOpts._effect;
   delete engineOpts._help;
   delete engineOpts._list;
+  delete engineOpts._celebrate;
+  delete engineOpts._screensaver;
+  delete engineOpts._message;
 
   const engine = createEffect(effectName, engineOpts);
   engine.start();

@@ -1,7 +1,7 @@
 {
   "name": "sparks",
-  "version": "1.0.0",
-  "description": "🎆 Terminal particle effects engine — fireworks, rain, snow, matrix, starfield, fire, typewriter & more. Zero dependencies.",
+  "version": "2.0.0",
+  "description": "\ud83c\udf86 Terminal particle effects engine \u2014 fireworks, rain, snow, matrix, starfield, fire, typewriter & more. Zero dependencies.",
   "main": "bin/sparks.js",
   "bin": {
     "sparks": "bin/sparks.js"
@@ -17,7 +17,10 @@
     "fireworks",
     "matrix",
     "ansi",
-    "zero-dependencies"
+    "zero-dependencies",
+    "celebrate",
+    "screensaver",
+    "message-animation"
   ],
   "license": "MIT",
   "engines": {
@@ -41,6 +44,9 @@
     "starfield": "node bin/sparks.js starfield",
     "fire": "node bin/sparks.js fire",
     "typewriter": "node bin/sparks.js typewriter",
-    "loading": "node bin/sparks.js loading"
+    "loading": "node bin/sparks.js loading",
+    "celebrate": "node bin/sparks.js --celebrate",
+    "screensaver": "node bin/sparks.js --screensaver",
+    "message": "node bin/sparks.js --message"
   }
 }
