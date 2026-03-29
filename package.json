@@ -1,0 +1,46 @@
+{
+  "name": "sparks",
+  "version": "1.0.0",
+  "description": "🎆 Terminal particle effects engine — fireworks, rain, snow, matrix, starfield, fire, typewriter & more. Zero dependencies.",
+  "main": "bin/sparks.js",
+  "bin": {
+    "sparks": "bin/sparks.js"
+  },
+  "keywords": [
+    "terminal",
+    "animation",
+    "particle",
+    "effects",
+    "cli",
+    "ascii-art",
+    "tui",
+    "fireworks",
+    "matrix",
+    "ansi",
+    "zero-dependencies"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=14.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nanoclf/sparks.git"
+  },
+  "files": [
+    "bin/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "start": "node bin/sparks.js",
+    "fireworks": "node bin/sparks.js fireworks",
+    "rain": "node bin/sparks.js rain",
+    "snow": "node bin/sparks.js snow",
+    "matrix": "node bin/sparks.js matrix",
+    "starfield": "node bin/sparks.js starfield",
+    "fire": "node bin/sparks.js fire",
+    "typewriter": "node bin/sparks.js typewriter",
+    "loading": "node bin/sparks.js loading"
+  }
+}
